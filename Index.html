@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MOSI Sovereign v5.1</title>
+    <style>
+        :root { --mosi-gold: #D4AF37; --mosi-black: #1a1a1a; --mosi-white: #ffffff; }
+        body { font-family: -apple-system, sans-serif; background: var(--mosi-black); color: var(--mosi-white); padding: 10px; margin: 0; }
+        .card { width: 100%; max-width: 385px; background: #222; padding: 1.2rem; border-radius: 25px; border: 1px solid var(--mosi-gold); box-sizing: border-box; margin: auto; }
+        .tabs { display: flex; gap: 4px; margin-bottom: 15px; background: #333; padding: 5px; border-radius: 15px; }
+        .tab { flex: 1; padding: 8px 4px; text-align: center; font-size: 0.55rem; font-weight: bold; color: #888; cursor: pointer; border-radius: 10px; text-transform: uppercase; }
+        .tab.active { background: var(--mosi-gold); color: black; }
+        .view { display: none; }
+        .view.active { display: block; }
+        input[type="text"] { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid #333; background: #2a2a2a; color: white; font-size: 0.8rem; box-sizing: border-box; margin-bottom: 5px; }
+        input[type="range"] { width: 100%; accent-color: var(--mosi-gold); margin: 5px 0 10px 0; }
+        .box { padding: 12px; border-radius: 15px; margin-top: 10px; text-align: center; border: 1px solid #444; }
+        .mosi-box { border-color: var(--mosi-gold); background: rgba(212,175,55,0.08); border-width: 2px; }
+        .val { font-size: 1.4rem; font-weight: 800; display: block; }
+        .gold { color: var(--mosi-gold); } .green { color: #5cb85c; }
+        .small { font-size: 0.55rem; color: #777; text-transform: uppercase; display: block; }
+        .split { display:flex; justify-content: space-around; margin-top: 8px; border-top: 1px solid #444; padding-top: 8px; }
+        button { width:100%; padding:14px; background:var(--mosi-gold); border:none; border-radius:12px; font-weight:bold; color:black; text-transform:uppercase; margin-top:10px; cursor:pointer; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="tabs">
+        <div class="tab active" onclick="switchTab('audit', event)">Audit</div>
+        <div class="tab" onclick="switchTab('dynamic', event)">Dynamic</div>
+        <div class="tab" onclick="switchTab('regional', event)">Regional</div>
+    </div>
+
+    <input type="text" id="start" placeholder="Acceptance Point" onblur="search('start')">
+    <input type="text" id="origin" placeholder="Pickup Point" onblur="search('origin')">
+    <input type="text" id="destination" placeholder="Destination" onblur="search('destination')">
+
+    <label>Surge Markup: <span id="surge-val" class="gold">+0%</span></label>
+    <input type="range" id="surge" min="0" max="300" step="5" value="0" oninput="calc()">
+
+    <button onclick="executeFullAnalysis()">Run Sovereign Audit</button>
+
+    <div id="audit-view" class="view active">
+        <label>Competitor Comm: <span id="fee-val" class="gold">25%</span></label>
+        <input type="range" id="fee" min="3" max="50" step="1" value="25" oninput="calc()">
+        <div class="box"><span class="small">Passenger Fare</span><span class="val" id="aud-fare">£0.00</span></div>
+        <div class="box" style="border-color: #5cb85c;"><span class="small green">Driver Take</span><span class="val green" id="aud-net">£0.00</span>
+            <div class="split">
+                <div><span class="small">Work</span><span id="aud-work" class="gold" style="font-weight:bold;">£0.00</span></div>
+                <div><span class="small">Hol (12.7%)</span><span id="aud-hol" class="green" style="font-weight:bold;">£0.00</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="dynamic-view" class="view">
+        <div class="box mosi-box"><span class="small gold" id="mosi-comm-label">MOSI Fare</span><span class="val gold" id="mos-fare">£0.00</span></div>
+        <div class="box" style="border-color: #5cb85c;"><span class="small green">Sovereign Net Pay</span><span class="val green" id="mos-net">£0.00</span>
+            <div class="split">
+                <div><span class="small">Work</span><span id="mos-work" class="gold" style="font-weight:bold;">£0.00</span></div>
+                <div><span class="small">Hol (12.7%)</span><span id="mos-hol" class="green" style="font-weight:bold;">£0.00</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="regional-view" class="view">
+        <div class="box mosi-box">
+            <span class="small gold">Regional Fare</span>
+            <span class="val gold" id="reg-fare">£0.00</span>
+            <span class="small">£4.50 (1.5mi) + £0.60/mi Thereafter</span>
+        </div>
+        <div class="box" style="border-color: #5cb85c;">
+            <span class="small green">Driver Take</span>
+            <span class="val green" id="reg-net">£0.00</span>
+            <span class="small" id="reg-status" style="margin-top:5px; color:#888;">LEGACY COMMISSION (20%)</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    let coords = { start: null, origin: null, destination: null };
+    let gFullMi = 0, gFullMn = 0, gTripMi = 0;
+
+    function switchTab(t, e) {
+        document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+        document.querySelectorAll('.view').forEach(x => x.classList.remove('active'));
+        e.target.classList.add('active');
+        document.getElementById(t + '-view').classList.add('active');
+    }
+
+    async function search(type) {
+        const val = document.getElementById(type).value;
+        if (val.length < 3) return;
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(val)}&countrycodes=gb`);
+        const data = await res.json();
+        if (data.length > 0) coords[type] = { lat: data[0].lat, lon: data[0].lon };
+    }
+
+    async function executeFullAnalysis() {
+        if (!coords.start || !coords.origin || !coords.destination) return alert("Verify locations.");
+        const fUrl = `https://router.project-osrm.org/route/v1/driving/${coords.start.lon},${coords.start.lat};${coords.origin.lon},${coords.origin.lat};${coords.destination.lon},${coords.destination.lat}?overview=false`;
+        const tUrl = `https://router.project-osrm.org/route/v1/driving/${coords.origin.lon},${coords.origin.lat};${coords.destination.lon},${coords.destination.lat}?overview=false`;
+        const [r1, r2] = await Promise.all([fetch(fUrl), fetch(tUrl)]);
+        const d1 = await r1.json(), d2 = await r2.json();
+        if (d1.code === 'Ok') {
+            gFullMi = (d1.routes[0].distance * 0.000621371);
+            gFullMn = Math.round(d1.routes[0].duration / 60);
+            gTripMi = (d2.routes[0].distance * 0.000621371);
+            calc();
+        }
+    }
+
+    function calc() {
+        const surgeVal = parseFloat(document.getElementById('surge').value);
+        const surgeFactor = 1 + (surgeVal / 100);
+        const audFee = parseFloat(document.getElementById('fee').value) / 100;
+        document.getElementById('surge-val').innerText = '+' + surgeVal + '%';
+        document.getElementById('fee-val').innerText = (audFee * 100).toFixed(0) + '%';
+
+        const NLW = 12.71; const HOL = 0.127; const EXP = 0.45;
+        const driverFloor = ((gFullMn / 60) * NLW * (1 + HOL)) + (gFullMi * EXP);
+
+        // AUDIT
+        const audTotal = (driverFloor / 0.97) * surgeFactor;
+        let audNet = Math.max(driverFloor, audTotal * (1 - audFee));
+        document.getElementById('aud-fare').innerText = '£' + audTotal.toFixed(2);
+        document.getElementById('aud-net').innerText = '£' + audNet.toFixed(2);
+        document.getElementById('aud-work').innerText = '£' + (audNet / (1 + HOL)).toFixed(2);
+        document.getElementById('aud-hol').innerText = '£' + (audNet - (audNet / (1 + HOL))).toFixed(2);
+
+        // DYNAMIC
+        const mosiComm = (surgeVal === 0) ? 0.05 : 0.15;
+        document.getElementById('mosi-comm-label').innerText = `MOSI Fare (${(mosiComm * 100)}% Comm)`;
+        let mosRaw = driverFloor * surgeFactor;
+        let mosFare = (mosRaw * (1 - mosiComm) < driverFloor) ? (driverFloor / (1 - mosiComm)) : mosRaw;
+        const mosNet = mosFare * (1 - mosiComm);
+        document.getElementById('mos-fare').innerText = '£' + (mosFare + 0.50).toFixed(2);
+        document.getElementById('mos-net').innerText = '£' + mosNet.toFixed(2);
+        document.getElementById('mos-work').innerText = '£' + (mosNet / (1 + HOL)).toFixed(2);
+        document.getElementById('mos-hol').innerText = '£' + (mosNet - (mosNet / (1 + HOL))).toFixed(2);
+
+        // REGIONAL (£0.60/mi UPDATE)
+        let rBase = 4.50;
+        if (gTripMi > 1.5) { rBase += (gTripMi - 1.5) * 0.60; }
+        
+        let rNet = (rBase >= 100) ? rBase : rBase * 0.80;
+        if (rBase >= 100) {
+            document.getElementById('reg-status').innerText = "0% SOVEREIGN COMMISSION";
+            document.getElementById('reg-status').style.color = "var(--mosi-gold)";
+        } else {
+            document.getElementById('reg-status').innerText = "LEGACY COMMISSION (20%)";
+            document.getElementById('reg-status').style.color = "#888";
+        }
+        document.getElementById('reg-fare').innerText = '£' + (rBase + 0.50).toFixed(2);
+        document.getElementById('reg-net').innerText = '£' + rNet.toFixed(2);
+    }
+</script>
+</body>
+</html>
